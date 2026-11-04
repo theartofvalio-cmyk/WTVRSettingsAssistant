@@ -43,7 +43,9 @@ jobs:
       - name: Verify keyboard trim bindings
         shell: pwsh
         run: |
-          dotnet run --project Tests/KeyboardTrim.Tests/KeyboardTrim.Tests.csproj -c Release -p:Platform=x86
+          dotnet publish Tests/KeyboardTrim.Tests/KeyboardTrim.Tests.csproj -c Release -p:Platform=x86 -r win-x86 --self-contained true -o artifacts/keyboard-trim-tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./artifacts/keyboard-trim-tests/KeyboardTrim.Tests.exe
           exit $LASTEXITCODE
 
       - name: Verify Neck Assistant speed and localized layouts
