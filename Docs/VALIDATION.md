@@ -1,10 +1,12 @@
-# Validation for War Thunder VR Assistant v2.0.14
+# Validation for War Thunder VR Assistant v2.0.15
 
-On Windows with the .NET 10 SDK, run `Run-Tests.cmd` for the layout audit and managed GameServices, aircraft data, and VTrim tests. Run `dotnet run --project WTAssistant/verification/ThemePreview/ThemePreview.csproj -c Release -p:Platform=x86 -- --startup-smoke` to check Windows startup, WebView2 deferral, repeated tray restore, and saved window size.
+On Windows with the .NET 10 SDK, run `Run-Tests.cmd` for the layout audit and managed GameServices, aircraft data, VTrim core, and keyboard trim tests. Run `dotnet run --project WTAssistant/verification/ThemePreview/ThemePreview.csproj -c Release -p:Platform=x86 -- --startup-smoke` to check Windows startup, WebView2 deferral, repeated tray restore, and saved window size.
 
-Run `Build.cmd` for the self-contained x86 publish and packaged executable self-test. The release ZIP must contain the executable, native DLLs, Drivers, and Licenses at its root, with no personal Settings folder. Confirm file version 2.0.14.0, product version 2.0.14, and a passing `--self-test` report.
+Run `Build.cmd` for the self-contained x86 publish and packaged executable self-test. The release ZIP must contain the executable, native DLLs, Drivers, and Licenses at its root, with no personal Settings folder. Confirm file version 2.0.15.0, product version 2.0.15, and a passing `--self-test` report.
 
 The automated tests simulate input and game state. Physical HOTAS, vJoy, VR runtime, and War Thunder behavior still require a real-device acceptance test.
+
+Local v2.0.15 verification (4 November 2026): the user confirmed the keyboard trim change works in the local build. The focused keyboard trim checks passed with no controller present, covering key and arrow capture, profile save/load, single-step presses, and HOTAS chord coexistence. VTrim.Core passed 62 checks; the layout audit passed 412 checks. NeckSpeed passed 4,863 checks, ControlsInput passed 227, GameServices passed 41, and AircraftData passed. The Release x86 app build completed with zero warnings and reports file version 2.0.15.0 and product version 2.0.15. The published-form executable passed `--self-test` with zero failures and warnings. The release ZIP contains exactly seven runtime, driver, and license files, with no settings or profiles. SHA-256: `ea70e04f1351a8d5fea8d4e336a0b11187159582f5e10d23df5d938d52526b4f`.
 
 The controls regression suite is `Tests/ControlsInput.Tests`. It checks each of the 128 input bits, legacy/extended gesture persistence, repeat and fixed-count timing, cancellation, device identity persistence, and the sequence editor in every supported language. It also measures the production Windows polling timer with mocked output. The optional `--native-timing` switch sends keys only while its own test window has foreground focus and aborts if it cannot acquire or retain that focus.
 

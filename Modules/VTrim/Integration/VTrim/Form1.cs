@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -72,7 +73,8 @@ public partial class Form1 : Form
     private enum InputKind
     {
         Button,
-        Pov
+        Pov,
+        Keyboard
     }
 
     private enum PovDirection
@@ -104,7 +106,9 @@ public partial class Form1 : Form
         public PovDirection PovDirection { get; init; }
 
         public string CompactName =>
-            Kind == InputKind.Button
+            Kind == InputKind.Keyboard
+                ? $"Key {((Keys)Index)}"
+                : Kind == InputKind.Button
                 ? $"Btn {Index + 1}"
                 : $"POV{Index + 1} {FormatPovDirection(PovDirection)}";
 
@@ -372,6 +376,12 @@ public partial class Form1 : Form
     private string _selectedDeviceName = string.Empty;
     private readonly Dictionary<TrimAction, Button> _bindingButtons = new();
     private readonly Dictionary<TrimAction, DateTime> _trimHoldStartedTimes = new();
+    private readonly HashSet<int> _keyboardKeysDown = new();
+    private readonly HashSet<int> _previousKeyboardKeysDown = new();
+    private readonly HashSet<int> _keyboardCaptureUntilRelease = new();
+    private bool _keyboardGameFocusedLastTick;
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
     private DateTime _lastTrimProcessingUtc = DateTime.UtcNow;
 
     // A trigger captured by a two-input combination remains exclusive until
@@ -891,7 +901,7 @@ public partial class Form1 : Form
             "Common.Listening" => "Listening...", "Common.Connect" => "Connect", "Common.Disconnect" => "Disconnect", "Common.Cancelled" => "Detection was cancelled.", "Common.Cancel" => "Cancel", "Common.NotConfigured" => "Not configured",
             "Sensitivity.Title" => "Trim sensitivity", "Sensitivity.Description" => "Adjust how fast virtual trim moves and how safely input is accepted.", "Sensitivity.HoldSpeed" => "Hold speed", "Sensitivity.UniversalTrigger" => "Universal trigger", "Sensitivity.InputGuard" => "Input guard", "Sensitivity.RateHelp" => "Higher values move trim faster while a command is held.", "Sensitivity.RepeatOn" => "Repeat: ON", "Sensitivity.RepeatOff" => "Repeat: OFF", "Sensitivity.GuardOn" => "Guard: ON", "Sensitivity.GuardOff" => "Guard: OFF", "Sensitivity.TriggerOn" => "Trigger: ON", "Sensitivity.TriggerOff" => "Trigger: OFF",
             "Status.LastInputNone" => "Last input: none", "Status.ConfigureAxes" => "Configure Roll, Pitch and Rudder physical axes to enable live routing.", "Status.DirectInputNotStarted" => "Controller input not started", "Curves.Heading" => "Axis Curves\r\nThe graph shows physical input before trim and Flight Assistant correction.", "Curves.Roll" => "Roll", "Curves.Pitch" => "Pitch", "Curves.RudderYaw" => "Rudder / Yaw", "Curves.Curve" => "Curve (-100 to +100)", "Curves.CenterDeadzone" => "Center deadzone (%)", "Curves.InputRange" => "Input range (%)", "Curves.OutputRange" => "Output range (%)", "Curves.ResetAxis" => "Reset this axis", "Curves.CurveTooltip" => "0 = linear; positive softens the center; negative increases center response.", "Curves.OutputTooltip" => "Limits the shaped physical command. Trim and damping are added afterward.", "Curves.Input" => "Input", "Curves.Output" => "Output", "Curves.EditorHelp" => "Drag points  •  click line to add  •  right-click point to remove",
-            "Trim.Bindings" => "Trim Bindings", "Trim.BindingsHelp" => "Click a control, then press one input. Hold a modifier first to create a two-button combination.", "Trim.ClickBind" => "Click to bind", "Trim.Center" => "CENTER ALL", "Trim.Store" => "STORE TRIM", "Trim.Instructor" => "FLIGHT ASSISTANT", "Trim.NoseDown" => "NOSE DOWN", "Trim.NoseUp" => "NOSE UP", "Trim.RollLeft" => "ROLL LEFT", "Trim.RollRight" => "ROLL RIGHT", "Trim.RudderLeft" => "RUDDER LEFT", "Trim.RudderRight" => "RUDDER RIGHT", "Trim.AlreadyStored" => "Trim is already stored. Return controls to center before capturing again.", "Trim.NeedsFreshInput" => "Store Trim needs fresh input from each configured controller. Check Devices & Output.", "Trim.RollValue" => "Roll trim: {0:+0.00;-0.00;0.00}%", "Trim.PitchValue" => "Pitch trim: {0:+0.00;-0.00;0.00}%", "Trim.RudderValue" => "Rudder trim: {0:+0.00;-0.00;0.00}%", "Trim.AssignTooltip" => "Assign an input for {0}",
+            "Trim.Bindings" => "Trim Bindings", "Trim.BindingsHelp" => "Click a control, then press a keyboard key or controller input. Hold a controller modifier first for a two-button combination.", "Trim.ClickBind" => "Click to bind", "Trim.Center" => "CENTER ALL", "Trim.Store" => "STORE TRIM", "Trim.Instructor" => "FLIGHT ASSISTANT", "Trim.NoseDown" => "NOSE DOWN", "Trim.NoseUp" => "NOSE UP", "Trim.RollLeft" => "ROLL LEFT", "Trim.RollRight" => "ROLL RIGHT", "Trim.RudderLeft" => "RUDDER LEFT", "Trim.RudderRight" => "RUDDER RIGHT", "Trim.AlreadyStored" => "Trim is already stored. Return controls to center before capturing again.", "Trim.NeedsFreshInput" => "Store Trim needs fresh input from each configured controller. Check Devices & Output.", "Trim.RollValue" => "Roll trim: {0:+0.00;-0.00;0.00}%", "Trim.PitchValue" => "Pitch trim: {0:+0.00;-0.00;0.00}%", "Trim.RudderValue" => "Rudder trim: {0:+0.00;-0.00;0.00}%", "Trim.AssignTooltip" => "Assign an input for {0}",
             "VJoy.Connected" => "vJoy Device 1 connected: X, Y and Rz output is active.", "VJoy.OutputActive" => "vJoy Device 1 is receiving VTrim output.", "VJoy.NotReadyRetry" => "vJoy Device 1 is not ready. Auto-connect will retry.", "VJoy.ConnectFailed" => "Could not connect to vJoy Device 1: {0}", "VJoy.AutoFailed" => "Auto-connect failed. Open Devices & Output and use Connect.", "VJoy.Retrying" => "vJoy Device 1 is not ready — automatic retry ({0} tries remaining).", "VJoy.Disconnected" => "vJoy Device 1: disconnected", "VJoy.ClickReconnect" => "vJoy Device 1 is disconnected. Click Connect to reconnect.", "VJoy.Title" => "VTrim Output", "VJoy.Device1" => "vJoy DEVICE 1", "VJoy.StatusDisconnected" => "Virtual output: disconnected", "VJoy.SetupConnect" => "Setup / Connect", "VJoy.TestAxes" => "Test axes", "VJoy.Description" => "SETUP / CONNECT installs or configures vJoy Device 1 when needed, then connects VTrim.\r\nIn War Thunder: bind Roll → vJoy X, Pitch → vJoy Y and Rudder → vJoy Rz. Switch mappings use vJoy buttons 1–32.", "VJoy.AutoConnect" => "Connect output automatically", "VJoy.StartWithWindows" => "Start VTrim with Windows, minimized",
             "Instructor.On" => "Flight Assistant enabled. Hold a stick position briefly, then release toward center to send game trim.", "Instructor.Off" => "Flight Assistant disabled. Manual trim is available.", "Instructor.PropOnly" => "Flight Assistant is available for Prop Plane profiles only.", "Instructor.BindGameTrim" => "Open Trim setup and bind the same keyboard command as Trim aircraft in War Thunder.", "Instructor.StateOff" => "Enable Flight Assistant to trim when the stick springs back toward center.", "Instructor.NoOutput" => "Set up and connect vJoy in Devices & Output.", "Instructor.GameNotFocused" => "Paused until War Thunder is the foreground window.", "Instructor.LowAirspeed" => "Standby below 90 km/h indicated airspeed.", "Instructor.Trimming" => "Captured the previous stick position; sending the game's trim command.", "Instructor.ReturnToCenter" => "Game trim sent. Let the stick finish returning to center.", "Instructor.ReleaseToTrim" => "Position ready. Let the stick spring back to capture game trim.", "Instructor.CheckHotas" => "A configured controller is disconnected or no flight axis is assigned.", "Instructor.TrimKeyBlocked" => "Trim key could not be sent. Release keyboard modifiers and check game focus / elevation.", "Instructor.DefaultDetail" => "Move the stick, hold briefly, then release toward center. Game trim: {0}", "Instructor.TrimSetup" => "Trim setup", "Instructor.DialogTitle" => "Flight Assistant · Spring-return trim", "Instructor.DialogHeading" => "PROP PLANE INSTRUCTOR", "Instructor.TrimOnReturn" => "Trim on spring return", "Instructor.GameTrimKey" => "Game trim key", "Instructor.ClickTrimKey" => "Click here and press your game trim key", "Instructor.NotAssigned" => "Not assigned", "Instructor.HoldBeforeRelease" => "Hold before release (ms)", "Instructor.ReturnMovement" => "Return movement (%)", "Instructor.Help" => "1. In War Thunder, bind Trim aircraft to the same keyboard key or chord shown above. If you use a HOTAS trim button, add this key as a second game binding.\r\n\r\n2. Bind Roll / Pitch / Rudder to vJoy X / Y / Rz. Move the stick, hold briefly, then let it spring back. Flight Assistant captures the position before the return and taps game trim once.\r\n\r\nWorks in a focused War Thunder flight above 90 km/h. The aircraft and selected game control mode must support trim. Esc clears the key.", "Instructor.SaveSetup" => "Save setup", "Instructor.AssignTrimFirst" => "Assign the game's trim key first", "Instructor.StoreConflict" => "Store Trim and Flight Assistant need different bindings. The existing binding was kept.", "Instructor.TrimStored" => "Trim stored. Flight Assistant ON/OFF is unchanged.", "Instructor.Centered" => "All manual trim centered. Flight Assistant Mode remains automatic.", "Instructor.TelemetryTimeout" => "Local telemetry timed out. Check that War Thunder is running in a flight.", "Instructor.TelemetryReadFailed" => "Cannot read 127.0.0.1:8111: {0}", "Instructor.Label.Off" => "OFF", "Instructor.Label.NoOutput" => "NO OUTPUT", "Instructor.Label.GameNotFocused" => "GAME NOT FOCUSED", "Instructor.Label.WaitingForFlight" => "WAITING FOR FLIGHT", "Instructor.Label.LowAirspeed" => "LOW AIRSPEED", "Instructor.Label.Trimming" => "TRIMMING", "Instructor.Label.ReturnToCenter" => "RETURN TO CENTER", "Instructor.Label.ReleaseToTrim" => "RELEASE TO TRIM", "Instructor.Label.CheckHotas" => "CHECK HOTAS", "Instructor.Label.TrimKeyBlocked" => "TRIM KEY BLOCKED", "Instructor.Label.PropOnly" => "PROP PLANES ONLY", "Instructor.Label.BindGameTrim" => "BIND GAME TRIM", "Instructor.Label.Configuring" => "CONFIGURING", "Instructor.Label.ManualTrim" => "MANUAL TRIM", "Instructor.Label.Waiting" => "WAITING", "Instructor.Label.MoveStick" => "MOVE STICK", "Instructor.Label.Paused" => "PAUSED",
             _ => k
@@ -4933,12 +4943,6 @@ public partial class Form1 : Form
 
     private void BeginBinding(TrimAction action)
     {
-        if (_devices.Count == 0)
-        {
-            SetStatus(VT("Devices.NoPhysicalDevices"), Theme.Error);
-            return;
-        }
-
         _detectingAxis = null;
         _waitingForDeviceDetection = false;
         ResetAutoDetectDeviceButton();
@@ -5242,9 +5246,54 @@ public partial class Form1 : Form
         }
     }
 
+    private void PollKeyboardBindings()
+    {
+        _previousKeyboardKeysDown.Clear();
+        _previousKeyboardKeysDown.UnionWith(_keyboardKeysDown);
+        _keyboardKeysDown.Clear();
+
+        _keyboardCaptureUntilRelease.RemoveWhere(
+            virtualKey => (GetAsyncKeyState(virtualKey) & 0x8000) == 0);
+
+        var boundKeys = new HashSet<int>();
+        foreach (ActionBinding binding in _bindings.Values)
+        {
+            if (binding.Trigger.Kind == InputKind.Keyboard)
+                boundKeys.Add(binding.Trigger.Index);
+            if (binding.Modifier?.Kind == InputKind.Keyboard)
+                boundKeys.Add(binding.Modifier.Index);
+        }
+        if (boundKeys.Count == 0)
+        {
+            _keyboardGameFocusedLastTick = false;
+            return;
+        }
+
+        bool gameFocused = GameWindow.GameFocused();
+        if (gameFocused && !_captureAction.HasValue)
+        {
+            foreach (int virtualKey in boundKeys)
+            {
+                if (!_keyboardCaptureUntilRelease.Contains(virtualKey) &&
+                    (GetAsyncKeyState(virtualKey) & 0x8000) != 0)
+                    _keyboardKeysDown.Add(virtualKey);
+            }
+        }
+
+        // A key already down when War Thunder receives focus is not a fresh
+        // trim press. It may still repeat after a genuine new press.
+        if (gameFocused && !_keyboardGameFocusedLastTick)
+        {
+            _previousKeyboardKeysDown.Clear();
+            _previousKeyboardKeysDown.UnionWith(_keyboardKeysDown);
+        }
+        _keyboardGameFocusedLastTick = gameFocused;
+    }
+
     private void PollTimer_Tick(object? sender, EventArgs e)
     {
         _flightAxisWorker?.ObserveUiTick();
+        PollKeyboardBindings();
         IReadOnlyDictionary<Guid, DirectInputState> currentStates;
         if (_flightAxisWorker is not null)
         {
@@ -5978,7 +6027,8 @@ public partial class Form1 : Form
         _captureFirstInput = null;
         ResetForeignChordSuppression();
 
-        SelectDevice(trigger.DeviceGuid);
+        if (trigger.Kind != InputKind.Keyboard)
+            SelectDevice(trigger.DeviceGuid);
         UpdateBindingButton(action);
         SaveBindings();
 
@@ -6070,9 +6120,11 @@ public partial class Form1 : Form
 
         if (_foreignChordSuppressed)
         {
-            _trimHoldStartedTimes.Clear();
             _capturedCombinationTriggers.Clear();
-            return;
+            foreach (TrimAction action in _trimHoldStartedTimes.Keys.ToArray())
+                if (!_bindings.TryGetValue(action, out ActionBinding? held) ||
+                    held.Trigger.Kind != InputKind.Keyboard)
+                    _trimHoldStartedTimes.Remove(action);
         }
 
         UpdateCapturedCombinationTriggers(currentStates);
@@ -6091,6 +6143,11 @@ public partial class Form1 : Form
                 continue;
             }
 
+            // The HOTAS game-chord guard does not suppress an independent
+            // keyboard trim binding while a controller switch is held.
+            if (_foreignChordSuppressed && binding.Trigger.Kind != InputKind.Keyboard)
+                continue;
+
             bool active = IsActionBindingActive(
                 binding,
                 currentStates,
@@ -6108,7 +6165,7 @@ public partial class Form1 : Form
             // blocks every standalone trim binding.
             if (binding.Modifier is null &&
                 (IsTriggerCapturedByCombination(binding.Trigger) ||
-                 blockStandaloneBindings))
+                 (blockStandaloneBindings && binding.Trigger.Kind != InputKind.Keyboard)))
             {
                 active = false;
                 wasActive = false;
@@ -6539,6 +6596,10 @@ public partial class Form1 : Form
         IReadOnlyDictionary<Guid, DirectInputState> currentStates,
         bool usePreviousState = false)
     {
+        if (input.Kind == InputKind.Keyboard)
+            return (usePreviousState ? _previousKeyboardKeysDown : _keyboardKeysDown)
+                .Contains(input.Index);
+
         if (!_devices.TryGetValue(
                 input.DeviceGuid,
                 out InputDevice? device))
@@ -8068,6 +8129,9 @@ public partial class Form1 : Form
     private PhysicalInput ReconnectPhysicalInput(
         PhysicalInput input)
     {
+        if (input.Kind == InputKind.Keyboard)
+            return input;
+
         if (_devices.ContainsKey(
                 input.DeviceGuid))
         {
@@ -8133,7 +8197,10 @@ public partial class Form1 : Form
                 savedInput.PovDirection,
                 ignoreCase: true,
                 out PovDirection povDirection) ||
-            savedInput.Index < 0)
+            savedInput.Index < 0 ||
+            (kind == InputKind.Keyboard &&
+             (deviceGuid != Guid.Empty || savedInput.Index > 255 ||
+              (Keys)savedInput.Index == Keys.None)))
         {
             return null;
         }
@@ -8153,10 +8220,45 @@ public partial class Form1 : Form
         };
     }
 
+    protected override bool ProcessDialogKey(Keys keyData)
+    {
+        // Buttons normally consume arrows, Tab and Enter for navigation.
+        // Capture them before WinForms handles them as dialog keys.
+        if (TryCaptureKeyboardKey(keyData & Keys.KeyCode))
+            return true;
+        return base.ProcessDialogKey(keyData);
+    }
+
+    private bool TryCaptureKeyboardKey(Keys key)
+    {
+        if (!_captureAction.HasValue || key == Keys.Escape)
+            return false;
+
+        int virtualKey = (int)key;
+        if (virtualKey <= 0 || virtualKey > 255)
+            return false;
+
+        _keyboardCaptureUntilRelease.Add(virtualKey);
+        FinishBinding(_captureAction.Value, new PhysicalInput
+        {
+            DeviceGuid = Guid.Empty,
+            DeviceName = "Keyboard",
+            Kind = InputKind.Keyboard,
+            Index = virtualKey
+        }, modifier: null);
+        return true;
+    }
+
     private void Form1_KeyDown(
         object? sender,
         KeyEventArgs eventArgs)
     {
+        if (TryCaptureKeyboardKey(eventArgs.KeyCode))
+        {
+            eventArgs.SuppressKeyPress = true;
+            return;
+        }
+
         if (eventArgs.KeyCode != Keys.Escape)
         {
             return;
