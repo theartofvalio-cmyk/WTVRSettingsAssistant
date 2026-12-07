@@ -201,14 +201,12 @@ public partial class Form1
             double pitch = ReadAxis(configuration.Pitch, states, out bool pitchAvailable);
             double rudder = ReadAxis(configuration.Rudder, states, out bool rudderAvailable);
             var physical = new AxisVector(roll, pitch, rudder);
-            var neutral = new AxisVector(configuration.RollTrim / 100.0,
-                configuration.PitchTrim / 100.0, configuration.RudderTrim / 100.0);
-            var normal = new AxisVector(
-                ApplyIndependentTrimBias(configuration.Roll?.Response.Apply(roll) ?? 0, neutral.Roll),
-                ApplyIndependentTrimBias(configuration.Pitch?.Response.Apply(pitch) ?? 0, neutral.Pitch),
-                ApplyIndependentTrimBias(configuration.Rudder?.Response.Apply(rudder) ?? 0, neutral.Rudder));
-            AxisVector output = _storeReturn.Apply(physical, normal, neutral,
-                rollAvailable, pitchAvailable, rudderAvailable);
+            // The worker is the production vJoy path. It must ignore legacy
+            // trim fields and Store Trim commands even if an old profile has them.
+            AxisVector output = new(
+                rollAvailable ? configuration.Roll?.Response.Apply(roll) ?? 0 : 0,
+                pitchAvailable ? configuration.Pitch?.Response.Apply(pitch) ?? 0 : 0,
+                rudderAvailable ? configuration.Rudder?.Response.Apply(rudder) ?? 0 : 0);
             Volatile.Write(ref _latest, new FlightSample(physical, output,
                 rollAvailable, pitchAvailable, rudderAvailable, now));
 
@@ -474,7 +472,7 @@ public partial class Form1
 
     private void StartFlightAxisWorker()
     {
-        if (_offlinePreview || !FlightAssistantLockedPendingGaijinLegalReview || _flightAxisWorker is not null) return;
+        if (_offlinePreview || !FlightAssistantRemoved || _flightAxisWorker is not null) return;
         _flightAxisWorker = new FlightAxisWorker(Handle);
         _uiInputWorker = new UiInputSnapshotWorker(Handle);
         _publishedFlightConfiguration = null;
@@ -572,12 +570,12 @@ public partial class Form1
             sampled.X == 16384 && worker.Latest?.Physical.Roll is > 0.45 and < 0.55;
         worker.Configure(new FlightConfiguration(route, null, null, 10, 0, 0));
         Thread.Sleep(40);
-        bool trimUpdated = writes.LastOrDefault().Output.Roll is > 0.55 and < 0.65;
+        bool legacyTrimIgnored = writes.LastOrDefault().Output.Roll is > 0.45 and < 0.55;
         worker.SetOutputActive(false);
         Thread.Sleep(10);
         int count = writes.Count;
         Thread.Sleep(30);
-        return steady && sharedSample && trimUpdated && writes.Count == count;
+        return steady && sharedSample && legacyTrimIgnored && writes.Count == count;
     }
 
     internal static bool RunUiInputWorkerSelfTest()

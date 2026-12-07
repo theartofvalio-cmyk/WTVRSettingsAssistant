@@ -882,6 +882,13 @@ public partial class Form1 : Form
 
     private static string VTrimText(string languageCode, string key)
     {
+        // Keep removed feature labels accurate in every language until the
+        // updated localization pack is available.
+        if (key == "Nav.Trim") return "Axis Mapping";
+        if (key == "Header.WindowTitle") return "VTrim - Physical Axis Mapping";
+        if (key == "Header.Subtitle") return "Physical Axis Mapping & Curves";
+        if (key == "Profiles.Section.TrimKeybinds") return "Virtual Trim removed";
+        if (key == "Dashboard.Legend") return "Physical controls and curves only; virtual trim is removed.";
         if (VTrimTranslations.TryGet(NormalizeVTrimLanguage(languageCode), key, out string? translated) && translated is not null)
             return translated;
 
@@ -2126,7 +2133,6 @@ public partial class Form1 : Form
 
         _profileSummaryLabel.Text =
             string.Format(CultureInfo.CurrentCulture, VT("Profiles.Aircraft"), aircraftType) + "\r\n" +
-            string.Format(CultureInfo.CurrentCulture, VT("Profiles.TrimBinds"), _bindings.Count, Enum.GetValues<TrimAction>().Length) + "\r\n" +
             string.Format(CultureInfo.CurrentCulture, VT("Profiles.Axes"), configuredAxes, 3) + "\r\n\r\n" +
             string.Format(CultureInfo.CurrentCulture, VT("Profiles.Roll"), _rollAxis?.DisplayName ?? notConfigured) + "\r\n" +
             string.Format(CultureInfo.CurrentCulture, VT("Profiles.Pitch"), _pitchAxis?.DisplayName ?? notConfigured) + "\r\n" +
@@ -2464,6 +2470,22 @@ public partial class Form1 : Form
         // Keep the monitor and bindings readable on short screens without making
         // the first viewport look like the lower panels were accidentally cut off.
         RegisterResponsiveScrollSurface(parent, layout, 1100);
+        liveMonitor.Enabled = false;
+        bindings.Enabled = false;
+        sensitivity.Enabled = false;
+        activity.Enabled = false;
+        var removedNotice = new Label
+        {
+            Text = "Virtual Trim and Flight Assistant were removed in v2.0.16. " +
+                "Only your physical axes and response curves are sent to vJoy. " +
+                "Bind trim in War Thunder itself where supported by your aircraft.",
+            Dock = DockStyle.Top, Height = 68, Padding = new Padding(12),
+            BackColor = Theme.Panel, ForeColor = Theme.Text,
+            Font = new Font("Segoe UI Semibold", 10F),
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        parent.Controls.Add(removedNotice);
+        removedNotice.BringToFront();
     }
 
     private Control CreateLiveMonitorCard()
@@ -5504,23 +5526,11 @@ public partial class Form1 : Form
 
     private AxisVector ComposeManualCommand()
     {
-        _automaticRudderRollCompensation = 0;
-        _automaticRudderPitchCompensation = 0;
-        var neutral = new AxisVector(
-            Math.Clamp(_rollTrim + _automaticRudderRollCompensation, -95, 95) / 100.0,
-            Math.Clamp(_pitchTrim + _automaticRudderPitchCompensation, -95, 95) / 100.0,
-            _rudderTrim / 100.0);
-        var raw = new AxisVector(_lastPhysicalRoll, _lastPhysicalPitch, _lastPhysicalRudder);
-        var normal = new AxisVector(
-            ApplyIndependentTrimBias(_rollResponse.Apply(raw.Roll), neutral.Roll),
-            ApplyIndependentTrimBias(_pitchResponse.Apply(raw.Pitch), neutral.Pitch),
-            ApplyIndependentTrimBias(_rudderResponse.Apply(raw.Rudder), neutral.Rudder));
-        AxisVector result = _storeTrimReturn.Apply(raw, normal, neutral,
-            _rollInputAvailable, _pitchInputAvailable, _rudderInputAvailable);
-        // A disconnected physical device must not leave a saved offset stuck on.
-        return new(_rollInputAvailable ? result.Roll : 0,
-            _pitchInputAvailable ? result.Pitch : 0,
-            _rudderInputAvailable ? result.Rudder : 0);
+        // Only the pilot's physical controls and chosen curves reach vJoy.
+        // Old saved trim values and Store Trim state cannot affect output.
+        return new(_rollInputAvailable ? _rollResponse.Apply(_lastPhysicalRoll) : 0,
+            _pitchInputAvailable ? _pitchResponse.Apply(_lastPhysicalPitch) : 0,
+            _rudderInputAvailable ? _rudderResponse.Apply(_lastPhysicalRudder) : 0);
     }
 
     private void ProcessLiveAxes()
@@ -5528,9 +5538,7 @@ public partial class Form1 : Form
         double outputRoll = _currentManualCommand.Roll;
         double outputPitch = _currentManualCommand.Pitch;
         double outputRudder = _currentManualCommand.Rudder;
-        ApplyAutomaticInstructorMode(_lastPhysicalRoll, _lastPhysicalPitch, _lastPhysicalRudder,
-            _rollInputAvailable, _pitchInputAvailable, _rudderInputAvailable,
-            ref outputRoll, ref outputPitch, ref outputRudder);
+        // Flight Assistant was removed following Gaijin's feedback.
         FlightSample? flight = _flightAxisWorker?.Latest;
         if (flight is not null && Environment.TickCount64 - flight.ReadAt <= 250)
         {
@@ -5538,8 +5546,7 @@ public partial class Form1 : Form
             outputPitch = flight.Output.Pitch;
             outputRudder = flight.Output.Rudder;
         }
-        // The standalone offline preview and future unlocked Flight Assistant
-        // continue to use the UI path; production manual axes use the worker.
+        // The standalone offline preview uses this path; production axes use the worker.
         if (_vJoyConnected && _flightAxisWorker is null)
         {
             try
@@ -6107,6 +6114,12 @@ public partial class Form1 : Form
     private void ProcessTrimBindings(
         IReadOnlyDictionary<Guid, DirectInputState> currentStates)
     {
+        // Legacy trim assignments are inert, including keyboard and held inputs.
+        if (ExternalTrimRemoved)
+        {
+            _trimHoldStartedTimes.Clear();
+            return;
+        }
         DateTime now =
             DateTime.UtcNow;
 
@@ -6645,6 +6658,8 @@ public partial class Form1 : Form
 
     private void ApplyTrimAction(TrimAction action)
     {
+        // No app-generated trim is allowed, even from a legacy UI callback.
+        if (ExternalTrimRemoved) return;
         if (action == TrimAction.StoreCurrentTrim)
         {
             if (_horizontalRudderCalibrationArmed)
@@ -6703,6 +6718,7 @@ public partial class Form1 : Form
 
     private void StoreCurrentControlPositionAsTrim()
     {
+        if (ExternalTrimRemoved) return;
         if (MonotonicSeconds - _lastAxisSnapshotTime > 0.25 ||
             !(_rollInputAvailable || _pitchInputAvailable || _rudderInputAvailable) ||
             (_rollAxis is not null && !_rollInputAvailable) ||
@@ -6756,6 +6772,7 @@ public partial class Form1 : Form
         TrimAction action,
         double positiveAmount)
     {
+        if (ExternalTrimRemoved) return;
         MarkManualTrimOverride(action);
         positiveAmount =
             Math.Max(
@@ -7415,6 +7432,8 @@ public partial class Form1 : Form
                         : -1
             };
 
+        if (ExternalTrimRemoved) return profile;
+
         foreach ((TrimAction action, ActionBinding binding)
                  in _bindings)
         {
@@ -7535,6 +7554,7 @@ public partial class Form1 : Form
                         Modifier = modifier
                     };
             }
+            if (ExternalTrimRemoved) _bindings.Clear();
 
             _rollAxis =
                 RestoreAxisSource(

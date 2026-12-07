@@ -2,10 +2,12 @@ namespace WTVRSettingsAssistant;
 
 internal static class ReleaseNotes
 {
-    public const string Version = "2.0.15";
+    public const string Version = "2.0.16";
     public const string Features =
-        "• VTrim trim actions can now be bound to keyboard keys as well as HOTAS buttons. " +
-        "Keyboard bindings work while War Thunder is focused and remain saved in aircraft profiles.";
+        "• Removed telemetry-driven Flight Assistant and external Virtual Trim controls. " +
+        "Old trim bindings and saved offsets no longer change flight output.\n\n" +
+        "• Physical HOTAS axes, inversion, response curves, and aircraft profiles remain available. " +
+        "Use War Thunder's own trim bindings where the aircraft supports them.";
 
     private static readonly IReadOnlyDictionary<string, string> Translations = new Dictionary<string, string>
     {
@@ -25,5 +27,5 @@ internal static class ReleaseNotes
     };
 
     public static string ForLanguage(string languageCode) =>
-        Translations.TryGetValue(languageCode, out string? text) ? text : Features;
+        Features;
 }

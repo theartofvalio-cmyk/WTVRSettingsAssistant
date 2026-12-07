@@ -11,14 +11,12 @@ public partial class Form1
     private const string DampingUnknown = "Unknown";
     private const string DampingUnavailable = "NoDamping";
     private const string DampingAvailable = "HasDamping";
-    // Flight Assistant is temporarily hard-locked in this release while the
-    // project waits for official approval/clarification from Gaijin's legal team.
-    // This is deliberately enforced below the UI so saved profiles or old HOTAS
-    // bindings cannot re-enable the feature.
-    // Runtime-read policy remains immutable, without compile-time unreachable branches.
-    private static readonly bool FlightAssistantLockedPendingGaijinLegalReview = true;
-    private const string FlightAssistantPendingReason =
-        "Flight Assistant is temporarily disabled for all aircraft while awaiting official approval/clarification from Gaijin's legal team.";
+    // Both features are permanently removed from the runtime output path.
+    // Keep legacy profile fields readable for migration only.
+    private static readonly bool FlightAssistantRemoved = true;
+    private static readonly bool ExternalTrimRemoved = true;
+    private const string FlightAssistantRemovedReason =
+        "Flight Assistant has been removed following Gaijin's feedback.";
 
     private bool _activeUseCustomControls;
     private bool _activeHasCustomControlsSnapshot;
@@ -109,8 +107,13 @@ public partial class Form1
             profile.HasCustomControlsSnapshot = false;
             profile.InstructorModeEnabled = false;
         }
-        if (FlightAssistantLockedPendingGaijinLegalReview)
+        if (FlightAssistantRemoved)
             profile.InstructorModeEnabled = false;
+        if (ExternalTrimRemoved)
+        {
+            profile.Bindings?.Clear();
+            profile.HorizontalRudderAssist = false;
+        }
         profile.DampingSupport = NormalizeDampingSupport(profile.DampingSupport);
         profile.Version = Math.Max(profile.Version, 13);
     }
@@ -141,9 +144,9 @@ public partial class Form1
 
     private bool IsFlightAssistantEligibleForProfile(SavedBindingsFile profile, out string reason)
     {
-        if (FlightAssistantLockedPendingGaijinLegalReview)
+        if (FlightAssistantRemoved)
         {
-            reason = FlightAssistantPendingReason;
+            reason = FlightAssistantRemovedReason;
             return false;
         }
         NormalizeAircraftControlModeMetadata(profile, string.IsNullOrWhiteSpace(profile.ProfileName));
@@ -197,10 +200,10 @@ public partial class Form1
 
     private bool ConfirmFlightAssistantEnable()
     {
-        if (FlightAssistantLockedPendingGaijinLegalReview)
+        if (FlightAssistantRemoved)
         {
             _instructorModeEnabled = false;
-            SetInstruction(FlightAssistantPendingReason, Theme.Warning);
+            SetInstruction(FlightAssistantRemovedReason, Theme.Warning);
             return false;
         }
         if (_flightAssistantDisclaimerAccepted) return true;
@@ -816,6 +819,15 @@ public partial class Form1
 
     private Control CreateAircraftTrimEditor(Dictionary<TrimAction, Button> buttons)
     {
+        if (ExternalTrimRemoved)
+            return new Label
+            {
+                Text = "Virtual Trim controls were removed. Configure this aircraft's trim in War Thunder. " +
+                    "Physical axis mapping and curves remain available here.",
+                Dock = DockStyle.Fill, ForeColor = Theme.Text,
+                BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font("Segoe UI Semibold", 10F)
+            };
         int S(int value) => Math.Max(1, (int)Math.Round(value * DeviceDpi / 96f));
         var layout = new TableLayoutPanel
         {

@@ -127,9 +127,10 @@ public partial class Form1
         bool rollAvailable, bool pitchAvailable, bool rudderAvailable,
         ref double outputRoll, ref double outputPitch, ref double outputRudder)
     {
+        if (FlightAssistantRemoved) return;
         ApplyAutomaticInstructorModeCore(MonotonicSeconds, GameWindow.GameFocused(), rawPitch,
             pitchAvailable, ref outputRoll, ref outputPitch, ref outputRudder);
-        bool lateralEnabled = !FlightAssistantLockedPendingGaijinLegalReview && IsPropProfile && _instructorModeEnabled && _vJoyConnected && GameWindow.GameFocused() &&
+        bool lateralEnabled = !FlightAssistantRemoved && IsPropProfile && _instructorModeEnabled && _vJoyConnected && GameWindow.GameFocused() &&
             !_instructorSettingsOpen && !_horizontalRudderCalibrationArmed && !_captureAction.HasValue &&
             !_detectingAxis.HasValue && !_waitingForDeviceDetection;
         _lastRollAssist = _rollAssist.Step(MonotonicSeconds, rawRoll, outputRoll,
@@ -144,7 +145,7 @@ public partial class Form1
     private void ApplyAutomaticInstructorModeCore(double now, bool gameFocused, double rawPitch,
         bool pitchAvailable, ref double outputRoll, ref double outputPitch, ref double outputRudder)
     {
-        string? bypass = FlightAssistantLockedPendingGaijinLegalReview ? "PENDING GAIJIN REVIEW" : !IsPropProfile ? "FLIGHT ASSISTANT UNAVAILABLE" : !_instructorModeEnabled ? "OFF" :
+        string? bypass = FlightAssistantRemoved ? "REMOVED" : !IsPropProfile ? "FLIGHT ASSISTANT UNAVAILABLE" : !_instructorModeEnabled ? "OFF" :
             !_vJoyConnected ? "NO OUTPUT" : !gameFocused ? "GAME NOT FOCUSED" :
             _instructorSettingsOpen || _horizontalRudderCalibrationArmed || _storeTrimReturn.PitchWaiting ||
             _captureAction.HasValue || _detectingAxis.HasValue || _waitingForDeviceDetection ? "CONFIGURING" :

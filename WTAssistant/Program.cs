@@ -3272,6 +3272,7 @@ render{
                 ShowScreen(_mainPanel);
             }
             if (_launchToTray) HideToTray(showNotification: false);
+            ShowRemovedFeaturesNoticeOnce();
             await CheckForUpdatesAsync(false);
         };
 
@@ -3292,6 +3293,53 @@ render{
         ShowScreen(_mainPanel);
         ApplyLocalization();
         UpdateVisualStates();
+    }
+
+    private void ShowRemovedFeaturesNoticeOnce()
+    {
+        string marker = Path.Combine(SettingsFolder, "removed-features-2.0.16.seen");
+        if (File.Exists(marker)) return;
+        using var notice = new Form
+        {
+            Text = "WT VR Assistant 2.0.16 — feature changes",
+            StartPosition = FormStartPosition.CenterParent,
+            Size = new Size(690, 440),
+            MinimumSize = new Size(560, 370),
+            BackColor = Color.FromArgb(25, 30, 38),
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI", 10),
+            ShowInTaskbar = true
+        };
+        var body = new TextBox
+        {
+            Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None,
+            Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical,
+            BackColor = notice.BackColor, ForeColor = notice.ForeColor,
+            Text = "Flight Assistant and external Virtual Trim have been removed from this update. " +
+                "The app no longer uses live flight telemetry to correct pitch, roll, or rudder, " +
+                "and saved virtual trim offsets or trim buttons cannot alter flight-axis output.\r\n\r\n" +
+                "Your physical HOTAS and pedal axes, inversion, response curves, and aircraft profiles remain available. " +
+                "For trim, bind the controls in War Thunder and let the game determine what each aircraft supports.\r\n\r\n" +
+                "This change addresses the flight-control and trim concerns raised under Gaijin's rules. " +
+                "Gaijin has not approved the app as a whole or ruled on every remaining feature. " +
+                "The original private correspondence is not reproduced here."
+        };
+        var close = new Button { Text = "I understand", Dock = DockStyle.Bottom, Height = 42,
+            DialogResult = DialogResult.OK };
+        var rules = new LinkLabel { Text = "Read Gaijin's public Terms of Service", Dock = DockStyle.Bottom,
+            Height = 34, LinkColor = Color.LightSkyBlue };
+        rules.LinkClicked += (_, _) => Process.Start(new ProcessStartInfo
+        {
+            FileName = "https://legal.gaijin.net/termsofservice", UseShellExecute = true
+        });
+        notice.Controls.Add(body);
+        notice.Controls.Add(rules);
+        notice.Controls.Add(close);
+        notice.AcceptButton = close;
+        notice.ShowDialog(this);
+        try { Directory.CreateDirectory(SettingsFolder); File.WriteAllText(marker, CurrentVersion); }
+        catch (IOException) { /* Show the notice again if settings are not writable. */ }
+        catch (UnauthorizedAccessException) { /* Same behavior for read-only installs. */ }
     }
 
     private sealed class ControlProfileEntry

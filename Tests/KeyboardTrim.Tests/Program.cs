@@ -38,11 +38,15 @@ internal static class Program
 
             object saved = Call(form, "CaptureCurrentProfile")!;
             string json = JsonSerializer.Serialize(saved, profileType);
-            Check(json.Contains("\"Kind\":\"Keyboard\""),
-                "Keyboard binding is written to profile JSON");
+            Check(!json.Contains("\"Kind\":\"Keyboard\""),
+                "Removed trim binding is omitted from profile JSON");
             Call(form, "ApplySavedProfile", JsonSerializer.Deserialize(json, profileType)!);
-            Check(((IDictionary)Field(form, "_bindings")!).Contains(noseUp),
-                "Keyboard binding loads from profile JSON");
+            Check(!((IDictionary)Field(form, "_bindings")!).Contains(noseUp),
+                "Removed trim binding cannot load from profile JSON");
+            const string legacy = """{"Version":13,"Bindings":{"NoseUp":{"Trigger":{"DeviceGuid":"11111111-1111-1111-1111-111111111111","DeviceName":"Old HOTAS","Kind":"Button","Index":0,"PovDirection":"Center"}}}}""";
+            Call(form, "ApplySavedProfile", JsonSerializer.Deserialize(legacy, profileType)!);
+            Check(((IDictionary)Field(form, "_bindings")!).Count == 0,
+                "Legacy profile cannot restore a virtual trim assignment");
 
             SetField(form, "_pitchTrim", 0d);
             var current = (HashSet<int>)Field(form, "_keyboardKeysDown")!;
@@ -51,7 +55,7 @@ internal static class Program
             current.Add((int)Keys.K);
             Call(form, "ProcessTrimBindings", noControllers);
             double step = (double)Field(form, "_pitchTrim")!;
-            Check(step > 0, "Key press applies a trim step without a HOTAS device");
+            Check(step == 0, "Legacy keyboard trim binding cannot add an offset");
             previous.Add((int)Keys.K);
             Call(form, "ProcessTrimBindings", noControllers);
             Check((double)Field(form, "_pitchTrim")! == step,
@@ -60,23 +64,23 @@ internal static class Program
             Call(form, "ProcessTrimBindings", noControllers);
             previous.Clear(); current.Add((int)Keys.K);
             Call(form, "ProcessTrimBindings", noControllers);
-            Check((double)Field(form, "_pitchTrim")! == step * 2,
-                "Second key press applies another trim step");
+            Check((double)Field(form, "_pitchTrim")! == 0,
+                "Repeated keyboard press cannot add trim");
             current.Clear();
             Call(form, "ProcessTrimBindings", noControllers);
             previous.Clear(); current.Add((int)Keys.K);
             SetField(form, "_foreignChordSuppressed", true);
             Call(form, "ProcessTrimBindings", noControllers);
-            Check((double)Field(form, "_pitchTrim")! == step * 3,
-                "HOTAS game-chord guard does not block a keyboard binding");
+            Check((double)Field(form, "_pitchTrim")! == 0,
+                "Suppressed input cannot restore virtual trim");
             SetField(form, "_foreignChordSuppressed", false);
 
             // Store Trim and Flight Assistant must still reject an identical key.
             Call(form, "BeginBinding", store);
             Call(form, "Form1_KeyDown", null!, new KeyEventArgs(Keys.K));
-            Check(((IDictionary)Field(form, "_bindings")!).Contains(store),
-                "Store Trim can use a keyboard key");
-            Console.WriteLine("Keyboard trim checks passed.");
+            Check((double)Field(form, "_pitchTrim")! == 0,
+                "Store Trim binding cannot change axis output");
+            Console.WriteLine("Legacy keyboard trim migration and disabled-output checks passed.");
             return 0;
         }
         catch (Exception exception)

@@ -1,6 +1,6 @@
 # War Thunder VR Assistant
 
-Windows companion app for War Thunder pilots using VR, HOTAS, and rudder pedals. Version **2.0.15**.
+Windows companion app for War Thunder pilots using VR, HOTAS, and rudder pedals. Version **2.0.16**.
 
 **[Website and setup guide](https://wtvrassistant.com/)** · **[Download the latest Windows release](https://github.com/theartofvalio-cmyk/WTVRSettingsAssistant/releases/latest)**
 
@@ -8,13 +8,13 @@ Windows companion app for War Thunder pilots using VR, HOTAS, and rudder pedals.
 
 - **Neck Assistant** adjusts VR head movement through OpenXR, VDXR, or SteamVR for more comfortable rearward viewing. Simple mode can unlock rotation speeds up to 300%; Advanced mode accepts an exact speed from 1% to 300%.
 - **KeyBind Assistant** maps keyboard, mouse, and HOTAS inputs, including up to 128 physical controller buttons, action sequences that repeat while held, physical two-position switches, Hover UP/Down controls, and a scoreboard cursor correction.
-- **VTrim Assistant** routes HOTAS axes through vJoy, provides virtual trim with keyboard or HOTAS button bindings, and lets you edit pitch, roll, and yaw response curves.
-- **Aircraft profiles** are created as you fly using local War Thunder telemetry. The app switches to the detected aircraft's profile automatically. You can also add and customize profiles before flying them. A profile left on **Default** uses the Trim Dashboard and default axis settings; **Custom** stores aircraft-specific controls and curves.
+- **Axis mapping** routes physical HOTAS and pedal axes through vJoy with inversion and pitch, roll, and yaw response curves.
+- **Aircraft profiles** are created as you fly using local War Thunder telemetry. The app switches to the detected aircraft's profile automatically. You can also add and customize profiles before flying them. A profile left on **Default** uses shared axis settings; **Custom** stores aircraft-specific mapping and curves.
 - **Monitor and VR profiles** let you manage separate graphics and control setups.
 
-For VTrim, select the vJoy axes in War Thunder and restore the game's axis tuning to default so the app's curves and trim are applied accurately. The [website](https://wtvrassistant.com/) has examples and setup details.
+For axis mapping, select the vJoy axes in War Thunder and restore the game's axis tuning to default so the app's curves are applied once. Bind trim in War Thunder itself where the aircraft supports it. The [website](https://wtvrassistant.com/) has setup details.
 
-**Flight Assistant is disabled** while the project awaits clarification from Gaijin's legal team. The project aims to support fair play and to revise or disable features if concerns are identified. It is an independent community project, unaffiliated with Gaijin Entertainment.
+**Flight Assistant and external Virtual Trim were removed in v2.0.16.** Old trim bindings and saved offsets cannot change flight output. This change addresses the identified flight-control and trim concerns; it does not mean Gaijin approved the entire app or every remaining feature. The project is unaffiliated with Gaijin Entertainment.
 
 ## Install
 
